@@ -1,0 +1,47 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+### Frontend
+- `npm start` - Run frontend dev server (localhost:3000)
+- `npm test` - Run tests in watch mode
+- `npm run build` - Production build
+- `npm test -- --watchAll=false` - Run tests once (CI mode)
+
+### Backend
+- `cd server && npm run dev` - Run backend dev server (localhost:3001)
+- `cd server && npm run build` - Build backend
+- `cd server && npm start` - Run production backend
+
+## Tech Stack
+
+### Frontend
+- React 19 with TypeScript
+- Create React App (react-scripts 5.0.1)
+- Testing Library for tests
+
+### Backend
+- Express with TypeScript
+- Supabase (PostgreSQL database)
+
+## Environment Variables
+
+Create `server/.env` with:
+```
+SUPABASE_URL=your-supabase-url
+SUPABASE_ANON_KEY=your-supabase-anon-key
+```
+
+## Architecture
+
+### Frontend
+- `src/index.tsx` - App entry point
+- `src/App.tsx` - Main dashboard component
+
+### Backend
+- `server/src/index.ts` - Express server entry
+- `server/src/supabase.ts` - Supabase client
+- `server/src/routes/` - API routes (repos, commits, claude)
+- `server/src/services/` - Git scanner and parser

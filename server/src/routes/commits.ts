@@ -1,17 +1,25 @@
 import { Router } from 'express';
-import { Commit } from '../models/Commit';
+import { supabase } from '../supabase';
 
 const router = Router();
 
 router.get('/', async (req, res) => {
   try {
     const { repoId, limit = 50 } = req.query;
-    const query = repoId ? { repoId } : {};
 
-    const commits = await Commit.find(query)
-      .sort({ date: -1 })
+    let query = supabase
+      .from('commits')
+      .select('*')
+      .order('date', { ascending: false })
       .limit(Number(limit));
 
+    if (repoId) {
+      query = query.eq('repo_id', repoId);
+    }
+
+    const { data: commits, error } = await query;
+
+    if (error) throw error;
     res.json(commits);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch commits' });

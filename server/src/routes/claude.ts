@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { Repo } from '../models/Repo';
+import { supabase } from '../supabase';
 
 const router = Router();
 
@@ -22,8 +22,13 @@ router.get('/device', async (req, res) => {
 
 router.get('/project/:repoId', async (req, res) => {
   try {
-    const repo = await Repo.findById(req.params.repoId);
-    if (!repo) {
+    const { data: repo, error } = await supabase
+      .from('repos')
+      .select('*')
+      .eq('id', req.params.repoId)
+      .single();
+
+    if (error || !repo) {
       return res.status(404).json({ error: 'Repo not found' });
     }
 

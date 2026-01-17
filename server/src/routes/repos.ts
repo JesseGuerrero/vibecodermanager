@@ -1,6 +1,5 @@
 import { Router } from 'express';
-import { Repo } from '../models/Repo';
-import { Commit } from '../models/Commit';
+import { supabase } from '../supabase';
 import { scanForRepos } from '../services/gitScanner';
 import { parseGitLog } from '../services/gitParser';
 
@@ -8,7 +7,12 @@ const router = Router();
 
 router.get('/', async (req, res) => {
   try {
-    const repos = await Repo.find().sort({ name: 1 });
+    const { data: repos, error } = await supabase
+      .from('repos')
+      .select('*')
+      .order('name');
+
+    if (error) throw error;
     res.json(repos);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch repos' });
@@ -21,24 +25,34 @@ router.post('/scan', async (req, res) => {
     const results = [];
 
     for (const scanned of scannedRepos) {
-      const repo = await Repo.findOneAndUpdate(
-        { path: scanned.path },
-        { ...scanned, lastScanned: new Date() },
-        { upsert: true, new: true }
-      );
+      // Upsert repo
+      const { data: repo, error: repoError } = await supabase
+        .from('repos')
+        .upsert({
+          path: scanned.path,
+          name: scanned.name,
+          claude_md_path: scanned.claudeMdPath,
+          last_scanned: new Date().toISOString()
+        }, { onConflict: 'path' })
+        .select()
+        .single();
+
+      if (repoError) throw repoError;
 
       const commits = parseGitLog(scanned.path);
       for (const commit of commits) {
-        await Commit.findOneAndUpdate(
-          { repoId: repo._id, hash: commit.hash },
-          {
-            ...commit,
-            repoId: repo._id,
-            repoName: repo.name,
-            repoPath: repo.path
-          },
-          { upsert: true }
-        );
+        await supabase
+          .from('commits')
+          .upsert({
+            repo_id: repo.id,
+            hash: commit.hash,
+            author: commit.author,
+            email: commit.email,
+            date: commit.date,
+            message: commit.message,
+            repo_name: repo.name,
+            repo_path: repo.path
+          }, { onConflict: 'repo_id,hash' });
       }
 
       results.push({ repo: repo.name, commits: commits.length });
