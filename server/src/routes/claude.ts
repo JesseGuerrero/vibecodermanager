@@ -64,9 +64,9 @@ router.get('/usage', async (req, res) => {
       ?.filter((d: any) => d.date >= weekAgo)
       ?.reduce((sum: number, d: any) => sum + d.messageCount, 0) || 0;
 
-    // Approximate limits (Claude doesn't expose exact limits)
-    const dailyLimit = 500;
-    const weeklyLimit = 3000;
+    // Claude Pro Max 20x plan limits
+    const dailyLimit = 4500;
+    const weeklyLimit = 31500;
 
     res.json({
       session: {
