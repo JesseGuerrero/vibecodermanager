@@ -15,6 +15,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `cd server && npm run build` - Build backend
 - `cd server && npm start` - Run production backend
 
+### Run Hidden (no taskbar windows)
+```powershell
+# Backend
+Start-Process -FilePath 'node' -ArgumentList 'node_modules\ts-node-dev\lib\bin.js --respawn src/index.ts' -WorkingDirectory 'server' -WindowStyle Hidden
+
+# Frontend
+Start-Process -FilePath 'node' -ArgumentList 'node_modules\react-scripts\scripts\start.js' -WindowStyle Hidden
+```
+
+### Stop Servers
+```cmd
+taskkill /F /IM node.exe
+```
+
 ## Tech Stack
 
 ### Frontend
@@ -53,7 +67,7 @@ SUPABASE_ANON_KEY=your-supabase-anon-key
 - `GET /api/commits?repoId=&limit=50` - List commits (optionally filter by repo)
 - `GET /api/claude/device` - Get device CLAUDE.md content
 - `GET /api/claude/project/:repoId` - Get project CLAUDE.md content
-- `GET /api/claude/usage` - Get usage stats (placeholder)
+- `GET /api/claude/usage` - Get usage stats from ~/.claude/stats-cache.json (Pro Max 20x limits)
 
 ## Database Schema (Supabase)
 
