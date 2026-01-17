@@ -4,7 +4,14 @@ const API_BASE = '/api';
 
 export async function getRepos(): Promise<Repo[]> {
   const res = await fetch(`${API_BASE}/repos`);
-  return res.json();
+  const data = await res.json();
+  return data.map((r: any) => ({
+    _id: r.id,
+    path: r.path,
+    name: r.name,
+    claudeMdPath: r.claude_md_path,
+    lastScanned: r.last_scanned
+  }));
 }
 
 export async function scanRepos(): Promise<{ scanned: number }> {
@@ -15,7 +22,18 @@ export async function scanRepos(): Promise<{ scanned: number }> {
 export async function getCommits(repoId?: string): Promise<Commit[]> {
   const url = repoId ? `${API_BASE}/commits?repoId=${repoId}` : `${API_BASE}/commits`;
   const res = await fetch(url);
-  return res.json();
+  const data = await res.json();
+  return data.map((c: any) => ({
+    _id: c.id,
+    repoId: c.repo_id,
+    hash: c.hash,
+    author: c.author,
+    email: c.email,
+    date: c.date,
+    message: c.message,
+    repoName: c.repo_name,
+    repoPath: c.repo_path
+  }));
 }
 
 export async function getDeviceClaudeMd(): Promise<ClaudeMd> {
