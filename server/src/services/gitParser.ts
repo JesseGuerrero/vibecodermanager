@@ -11,12 +11,13 @@ export interface ParsedCommit {
 const COMMIT_DELIMITER = '---COMMIT---';
 const FIELD_DELIMITER = '|||';
 
-export function parseGitLog(repoPath: string, limit = 100): ParsedCommit[] {
+export function parseGitLog(repoPath: string, limit = 100, since?: string): ParsedCommit[] {
   try {
     const format = `${COMMIT_DELIMITER}%H${FIELD_DELIMITER}%an${FIELD_DELIMITER}%ae${FIELD_DELIMITER}%aI${FIELD_DELIMITER}%s`;
+    const sinceArg = since ? ` --since="${since}"` : '';
     const output = execSync(
-      `git log --format="${format}" -n ${limit}`,
-      { cwd: repoPath, encoding: 'utf-8', timeout: 10000 }
+      `git log --format="${format}" -n ${limit}${sinceArg}`,
+      { cwd: repoPath, encoding: 'utf-8', timeout: 5000 }
     );
 
     const commits: ParsedCommit[] = [];
@@ -37,7 +38,6 @@ export function parseGitLog(repoPath: string, limit = 100): ParsedCommit[] {
 
     return commits;
   } catch (err) {
-    console.error(`Error parsing git log for ${repoPath}:`, err);
     return [];
   }
 }

@@ -41,28 +41,42 @@ router.get('/', async (req, res) => {
 router.post('/scan', async (req, res) => {
   try {
     const scannedRepos = scanForRepos();
-    const results = [];
 
-    for (const scanned of scannedRepos) {
-      // Upsert repo
-      const { data: repo, error: repoError } = await supabase
-        .from('repos')
-        .upsert({
-          path: scanned.path,
-          name: scanned.name,
-          claude_md_path: scanned.claudeMdPath,
-          last_scanned: new Date().toISOString()
-        }, { onConflict: 'path' })
-        .select()
-        .single();
+    // Get existing repos to check last_scanned dates
+    const { data: existingRepos } = await supabase
+      .from('repos')
+      .select('path, last_scanned');
+    const lastScannedMap = new Map(existingRepos?.map(r => [r.path, r.last_scanned]) || []);
 
-      if (repoError) throw repoError;
+    // Process repos in parallel batches of 5
+    const batchSize = 5;
+    const results: { repo: string; commits: number }[] = [];
 
-      const commits = parseGitLog(scanned.path);
-      for (const commit of commits) {
-        await supabase
-          .from('commits')
+    for (let i = 0; i < scannedRepos.length; i += batchSize) {
+      const batch = scannedRepos.slice(i, i + batchSize);
+
+      await Promise.all(batch.map(async (scanned) => {
+        // Upsert repo
+        const { data: repo, error: repoError } = await supabase
+          .from('repos')
           .upsert({
+            path: scanned.path,
+            name: scanned.name,
+            claude_md_path: scanned.claudeMdPath,
+            last_scanned: new Date().toISOString()
+          }, { onConflict: 'path' })
+          .select()
+          .single();
+
+        if (repoError || !repo) return;
+
+        // Only fetch commits since last scan (or all if first scan)
+        const lastScanned = lastScannedMap.get(scanned.path);
+        const commits = parseGitLog(scanned.path, 100, lastScanned || undefined);
+
+        if (commits.length > 0) {
+          // Batch upsert all commits at once
+          const commitRecords = commits.map(commit => ({
             repo_id: repo.id,
             hash: commit.hash,
             author: commit.author,
@@ -71,10 +85,15 @@ router.post('/scan', async (req, res) => {
             message: commit.message,
             repo_name: repo.name,
             repo_path: repo.path
-          }, { onConflict: 'repo_id,hash' });
-      }
+          }));
 
-      results.push({ repo: repo.name, commits: commits.length });
+          await supabase
+            .from('commits')
+            .upsert(commitRecords, { onConflict: 'repo_id,hash' });
+        }
+
+        results.push({ repo: repo.name, commits: commits.length });
+      }));
     }
 
     res.json({ scanned: results.length, results });
