@@ -93,119 +93,76 @@ router.get('/usage', async (req, res) => {
   }
 });
 
-interface ClaudeProcess {
-  pid: string;
-  name: string;
-  command: string;
-  cwd: string;
+interface ClaudeSession {
+  id: string;
+  projectName: string;
   projectDir: string;
+  logFile: string;
+  lastActive: string;
 }
 
-// Convert a file path to Claude's project folder name format
-function pathToProjectFolder(filePath: string): string {
-  return filePath.replace(/[:/\\]/g, '-').replace(/^-+/, '');
-}
+// Find active Claude Code sessions by looking at recently modified JSONL files
+function findActiveSessions(): ClaudeSession[] {
+  const projectsPath = path.join(os.homedir(), '.claude', 'projects');
+  if (!fs.existsSync(projectsPath)) return [];
 
-// Find the most recently modified JSONL file in a project folder
-function findActiveSessionLog(projectFolder: string): string | null {
-  const projectPath = path.join(os.homedir(), '.claude', 'projects', projectFolder);
-  if (!fs.existsSync(projectPath)) return null;
+  const sessions: ClaudeSession[] = [];
+  const now = Date.now();
+  const fiveMinutesAgo = now - 5 * 60 * 1000;
 
-  // Get all JSONL files directly in the project folder (not in subfolders)
-  const files = fs.readdirSync(projectPath)
-    .filter(f => f.endsWith('.jsonl') && !f.startsWith('agent-'))
-    .map(f => {
-      const filePath = path.join(projectPath, f);
-      return { path: filePath, mtime: fs.statSync(filePath).mtime };
-    })
-    .sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
+  const projectDirs = fs.readdirSync(projectsPath)
+    .map(name => ({ name, fullPath: path.join(projectsPath, name) }))
+    .filter(p => fs.statSync(p.fullPath).isDirectory());
 
-  return files.length > 0 ? files[0].path : null;
+  for (const project of projectDirs) {
+    try {
+      const files = fs.readdirSync(project.fullPath)
+        .filter(f => f.endsWith('.jsonl') && !f.startsWith('agent-'))
+        .map(f => {
+          const filePath = path.join(project.fullPath, f);
+          const stat = fs.statSync(filePath);
+          return { name: f, path: filePath, mtime: stat.mtime };
+        })
+        .filter(f => f.mtime.getTime() > fiveMinutesAgo)
+        .sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
+
+      if (files.length > 0) {
+        const latestFile = files[0];
+        const projectName = project.name.split('-').slice(-1)[0] || project.name;
+        sessions.push({
+          id: latestFile.name.replace('.jsonl', ''),
+          projectName,
+          projectDir: project.name,
+          logFile: latestFile.path,
+          lastActive: latestFile.mtime.toISOString()
+        });
+      }
+    } catch {}
+  }
+
+  return sessions.sort((a, b) => new Date(b.lastActive).getTime() - new Date(a.lastActive).getTime());
 }
 
 router.get('/processes', async (req, res) => {
   try {
-    let processes: ClaudeProcess[] = [];
-
-    // Use wmic to get node processes with claude-code in command line
-    const { stdout } = await execAsync(
-      'wmic process where "name=\'node.exe\'" get ProcessId,CommandLine /format:csv',
-      { maxBuffer: 10 * 1024 * 1024 }
-    );
-
-    const lines = stdout.trim().split('\n').filter(l => l.includes('claude-code'));
-
-    for (const line of lines) {
-      // CSV format: Node,CommandLine,ProcessId
-      const parts = line.split(',');
-      if (parts.length >= 3) {
-        const pid = parts[parts.length - 1].trim();
-        const cmd = parts.slice(1, -1).join(',');
-
-        // Only include actual claude-code CLI processes
-        if (!cmd.includes('claude-code/cli.js') && !cmd.includes('claude-code\\cli.js')) continue;
-        if (cmd.includes('vibecodermanager')) continue;
-
-        // Try to extract cwd from various sources
-        let cwd = '';
-
-        // Method 1: Check if there's a --cwd flag
-        const cwdMatch = cmd.match(/--cwd[=\s]["']?([^"'\s]+)["']?/);
-        if (cwdMatch) {
-          cwd = cwdMatch[1];
-        } else {
-          // Method 2: Use PowerShell to get the current directory of the process
-          try {
-            const { stdout: pwdOut } = await execAsync(
-              `powershell -Command "(Get-CimInstance Win32_Process -Filter \\"ProcessId=${pid}\\").CommandLine"`,
-              { timeout: 3000 }
-            );
-            // If running from a specific directory, it might be in the command
-            const dirMatch = pwdOut.match(/cd\s+["']?([^"'\n&]+)["']?/i);
-            if (dirMatch) cwd = dirMatch[1].trim();
-          } catch {}
-        }
-
-        // If we still don't have cwd, try to find the most recent active project
-        let projectDir = cwd ? pathToProjectFolder(cwd) : '';
-
-        if (!projectDir) {
-          // Find the most recently modified project folder
-          const projectsPath = path.join(os.homedir(), '.claude', 'projects');
-          if (fs.existsSync(projectsPath)) {
-            const folders = fs.readdirSync(projectsPath)
-              .map(f => ({ name: f, path: path.join(projectsPath, f) }))
-              .filter(f => fs.statSync(f.path).isDirectory())
-              .map(f => ({ ...f, mtime: fs.statSync(f.path).mtime }))
-              .sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
-
-            if (folders.length > 0) {
-              projectDir = folders[0].name;
-              // Extract cwd from folder name
-              cwd = folders[0].name.replace(/^C-/, 'C:').replace(/-/g, '\\');
-            }
-          }
-        }
-
-        processes.push({
-          pid,
-          name: 'claude-code',
-          command: cmd.slice(0, 200),
-          cwd,
-          projectDir
-        });
-      }
-    }
-
+    const sessions = findActiveSessions();
+    // Return in the format expected by frontend
+    const processes = sessions.map(s => ({
+      pid: s.id,
+      name: 'claude-code',
+      command: s.logFile,
+      cwd: s.projectDir.replace(/^C-/, 'C:').replace(/-/g, '/'),
+      projectDir: s.projectDir
+    }));
     res.json(processes);
   } catch (err) {
     res.json([]);
   }
 });
 
-// SSE endpoint to stream conversation logs for a process
-router.get('/processes/:pid/stream', async (req, res) => {
-  const { pid } = req.params;
+// SSE endpoint to stream conversation logs for a session
+router.get('/processes/:sessionId/stream', async (req, res) => {
+  const { sessionId } = req.params;
   const projectDir = req.query.projectDir as string;
 
   res.setHeader('Content-Type', 'text/event-stream');
@@ -214,57 +171,19 @@ router.get('/processes/:pid/stream', async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.flushHeaders();
 
-  let logFile: string | null = null;
+  // Build the log file path directly
+  const logFile = projectDir
+    ? path.join(os.homedir(), '.claude', 'projects', projectDir, `${sessionId}.jsonl`)
+    : null;
+
   let lastSize = 0;
-  let lastLogFile: string | null = null;
 
-  // Function to find the most recent log file
-  const findLogFile = (): string | null => {
-    const claudeProjectsDir = path.join(os.homedir(), '.claude', 'projects');
-    if (!fs.existsSync(claudeProjectsDir)) return null;
-
-    // If we have a projectDir, use it; otherwise find most recent
-    const searchDirs = projectDir
-      ? [path.join(claudeProjectsDir, projectDir)]
-      : fs.readdirSync(claudeProjectsDir)
-          .map(d => path.join(claudeProjectsDir, d))
-          .filter(d => fs.statSync(d).isDirectory());
-
-    let latestFile: { path: string; mtime: Date } | null = null;
-
-    for (const dir of searchDirs) {
-      if (!fs.existsSync(dir)) continue;
-
-      // Check JSONL files directly in the project folder
-      try {
-        const files = fs.readdirSync(dir)
-          .filter(f => f.endsWith('.jsonl') && !f.startsWith('agent-'));
-
-        for (const file of files) {
-          const filePath = path.join(dir, file);
-          try {
-            const stat = fs.statSync(filePath);
-            if (!latestFile || stat.mtime > latestFile.mtime) {
-              latestFile = { path: filePath, mtime: stat.mtime };
-            }
-          } catch {}
-        }
-      } catch {}
-    }
-
-    return latestFile?.path || null;
-  };
-
-  // Initial log file
-  logFile = findLogFile();
-
-  if (logFile) {
-    lastLogFile = logFile;
+  if (logFile && fs.existsSync(logFile)) {
     lastSize = fs.statSync(logFile).size;
 
-    // Send initial content (last 30 lines)
+    // Send initial content (last 50 lines)
     const content = fs.readFileSync(logFile, 'utf-8');
-    const lines = content.trim().split('\n').slice(-30);
+    const lines = content.trim().split('\n').slice(-50);
     for (const line of lines) {
       try {
         const entry = JSON.parse(line);
@@ -276,20 +195,11 @@ router.get('/processes/:pid/stream', async (req, res) => {
     }
   }
 
-  // Send a heartbeat to confirm connection
-  res.write(`data: ${JSON.stringify({ type: 'connected', pid })}\n\n`);
+  // Send connection confirmation
+  res.write(`data: ${JSON.stringify({ type: 'connected', sessionId })}\n\n`);
 
   // Watch for new content
   const interval = setInterval(() => {
-    // Check if there's a newer log file
-    const currentLogFile = findLogFile();
-    if (currentLogFile && currentLogFile !== lastLogFile) {
-      logFile = currentLogFile;
-      lastLogFile = currentLogFile;
-      lastSize = 0; // Read from beginning of new file
-      res.write(`data: ${JSON.stringify({ type: 'newSession' })}\n\n`);
-    }
-
     if (logFile && fs.existsSync(logFile)) {
       try {
         const stat = fs.statSync(logFile);
