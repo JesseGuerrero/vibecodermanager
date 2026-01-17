@@ -45,11 +45,44 @@ router.get('/project/:repoId', async (req, res) => {
 });
 
 router.get('/usage', async (req, res) => {
-  // Placeholder for usage stats - would read from ~/.claude logs if available
-  res.json({
-    session: { used: 0, limit: 100, percentage: 0 },
-    weekly: { used: 0, limit: 1000, percentage: 0 }
-  });
+  try {
+    const statsPath = path.join(os.homedir(), '.claude', 'stats-cache.json');
+    if (!fs.existsSync(statsPath)) {
+      return res.json(null);
+    }
+
+    const stats = JSON.parse(fs.readFileSync(statsPath, 'utf-8'));
+    const today = new Date().toISOString().split('T')[0];
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+    // Get today's stats
+    const todayStats = stats.dailyActivity?.find((d: any) => d.date === today);
+    const todayMessages = todayStats?.messageCount || 0;
+
+    // Get weekly stats (last 7 days)
+    const weeklyMessages = stats.dailyActivity
+      ?.filter((d: any) => d.date >= weekAgo)
+      ?.reduce((sum: number, d: any) => sum + d.messageCount, 0) || 0;
+
+    // Approximate limits (Claude doesn't expose exact limits)
+    const dailyLimit = 500;
+    const weeklyLimit = 3000;
+
+    res.json({
+      session: {
+        used: todayMessages,
+        limit: dailyLimit,
+        percentage: Math.min(100, Math.round((todayMessages / dailyLimit) * 100))
+      },
+      weekly: {
+        used: weeklyMessages,
+        limit: weeklyLimit,
+        percentage: Math.min(100, Math.round((weeklyMessages / weeklyLimit) * 100))
+      }
+    });
+  } catch (err) {
+    res.json(null);
+  }
 });
 
 export default router;
