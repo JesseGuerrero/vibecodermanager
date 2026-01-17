@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { Repo } from '../types';
 import { getRepos, scanRepos } from '../api';
 
@@ -6,6 +6,7 @@ export function useRepos() {
   const [repos, setRepos] = useState<Repo[]>([]);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
+  const hasScanned = useRef(false);
 
   const fetchRepos = useCallback(async () => {
     try {
@@ -31,8 +32,11 @@ export function useRepos() {
   }, [fetchRepos]);
 
   useEffect(() => {
-    fetchRepos();
-  }, [fetchRepos]);
+    if (!hasScanned.current) {
+      hasScanned.current = true;
+      scan();
+    }
+  }, [scan]);
 
   return { repos, loading, scanning, scan, refetch: fetchRepos };
 }
