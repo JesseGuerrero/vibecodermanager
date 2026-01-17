@@ -7,13 +7,32 @@ const router = Router();
 
 router.get('/', async (req, res) => {
   try {
+    // Get repos with their latest commit date
     const { data: repos, error } = await supabase
       .from('repos')
-      .select('*')
-      .order('name');
+      .select(`
+        *,
+        commits(date)
+      `)
+      .order('date', { referencedTable: 'commits', ascending: false });
 
     if (error) throw error;
-    res.json(repos);
+
+    // Sort by latest commit date (first commit in each repo's commits array)
+    const sortedRepos = repos
+      .map(repo => ({
+        ...repo,
+        latestCommitDate: repo.commits?.[0]?.date || null,
+        commits: undefined
+      }))
+      .sort((a, b) => {
+        if (!a.latestCommitDate && !b.latestCommitDate) return 0;
+        if (!a.latestCommitDate) return 1;
+        if (!b.latestCommitDate) return -1;
+        return new Date(b.latestCommitDate).getTime() - new Date(a.latestCommitDate).getTime();
+      });
+
+    res.json(sortedRepos);
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch repos' });
   }
