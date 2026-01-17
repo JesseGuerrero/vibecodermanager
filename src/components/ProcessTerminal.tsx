@@ -7,19 +7,25 @@ interface LogEntry {
   timestamp?: string;
 }
 
-function TerminalView({ process }: { process: ClaudeProcess }) {
+function TerminalView({ session }: { session: ClaudeProcess }) {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [connected, setConnected] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
-    const url = `/api/claude/processes/${process.pid}/stream?projectDir=${encodeURIComponent(process.projectDir || '')}`;
+    // Use direct backend URL for SSE (CRA proxy doesn't handle EventSource well)
+    const isDev = window.location.hostname === 'localhost';
+    const baseUrl = isDev ? 'http://localhost:3001' : '';
+    const url = `${baseUrl}/api/claude/processes/${session.pid}/stream?projectDir=${encodeURIComponent(session.projectDir || '')}`;
     const eventSource = new EventSource(url);
     eventSourceRef.current = eventSource;
 
     eventSource.onopen = () => setConnected(true);
-    eventSource.onerror = () => setConnected(false);
+    eventSource.onerror = (e) => {
+      console.error('SSE error:', e);
+      setConnected(false);
+    };
 
     eventSource.onmessage = (event) => {
       try {
@@ -37,7 +43,7 @@ function TerminalView({ process }: { process: ClaudeProcess }) {
     return () => {
       eventSource.close();
     };
-  }, [process.pid, process.projectDir]);
+  }, [session.pid, session.projectDir]);
 
   useEffect(() => {
     if (terminalRef.current) {
@@ -45,11 +51,11 @@ function TerminalView({ process }: { process: ClaudeProcess }) {
     }
   }, [logs]);
 
-  const projectName = process.cwd
-    ? process.cwd.split(/[/\\]/).filter(Boolean).pop() || `PID ${process.pid}`
-    : process.projectDir
-      ? process.projectDir.split('-').pop() || `PID ${process.pid}`
-      : `PID ${process.pid}`;
+  const projectName = session.cwd
+    ? session.cwd.split(/[/\\]/).filter(Boolean).pop() || session.pid.slice(0, 8)
+    : session.projectDir
+      ? session.projectDir.split('-').pop() || session.pid.slice(0, 8)
+      : session.pid.slice(0, 8);
 
   return (
     <div className="terminal-view">
@@ -58,7 +64,7 @@ function TerminalView({ process }: { process: ClaudeProcess }) {
         <span className={`terminal-status ${connected ? 'connected' : ''}`}>
           {connected ? 'LIVE' : 'CONNECTING'}
         </span>
-        <span className="terminal-pid">PID {process.pid}</span>
+        <span className="terminal-pid">{session.pid.slice(0, 8)}</span>
       </div>
       <div className="terminal-output" ref={terminalRef}>
         {logs.length === 0 ? (
@@ -117,7 +123,7 @@ export function ProcessTerminal() {
   return (
     <div className="terminal-container">
       {processes.map((proc) => (
-        <TerminalView key={proc.pid} process={proc} />
+        <TerminalView key={proc.pid} session={proc} />
       ))}
     </div>
   );
