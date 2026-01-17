@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Header } from './components/Header';
 import { RepoList } from './components/RepoList';
-import { CommitFeed } from './components/CommitFeed';
+import { MiddlePanel } from './components/MiddlePanel';
 import { InfoPanel } from './components/InfoPanel';
 import { useRepos } from './hooks/useRepos';
 import { useCommits } from './hooks/useCommits';
@@ -29,7 +29,7 @@ function App() {
           onScan={handleScan}
           scanning={scanning}
         />
-        <CommitFeed commits={commits} loading={commitsLoading} />
+        <MiddlePanel commits={commits} commitsLoading={commitsLoading} />
         <InfoPanel
           deviceClaudeMd={deviceClaudeMd}
           projectClaudeMd={projectClaudeMd}
