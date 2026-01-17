@@ -70,7 +70,7 @@ export async function createTask(title: string, status: KanbanTask['status'] = '
   return res.json();
 }
 
-export async function updateTask(id: string, updates: Partial<Pick<KanbanTask, 'title' | 'status' | 'position'>>): Promise<KanbanTask> {
+export async function updateTask(id: string, updates: Partial<Pick<KanbanTask, 'title' | 'status' | 'position' | 'repo_path' | 'roadmap_x' | 'roadmap_y'>>): Promise<KanbanTask> {
   const res = await fetch(`${API_BASE}/tasks/${id}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

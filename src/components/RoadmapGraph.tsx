@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { getTasks } from '../api';
+import { getTasks, updateTask } from '../api';
 import type { KanbanTask } from '../types';
 
 interface NodePosition {
@@ -9,9 +9,9 @@ interface NodePosition {
 }
 
 const STATUS_COLORS = {
-  'todo': '#06b6d4',      // cyan
-  'in-progress': '#8b5cf6', // purple
-  'done': '#10b981',      // green
+  'todo': '#06b6d4',
+  'in-progress': '#8b5cf6',
+  'done': '#10b981',
 };
 
 export function RoadmapGraph() {
@@ -25,16 +25,14 @@ export function RoadmapGraph() {
   useEffect(() => {
     getTasks().then(data => {
       setTasks(data);
-      // Sort by created_at for chronological layout
       const sorted = [...data].sort((a, b) =>
         new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
       );
-      // Initialize positions in a grid pattern
       const cols = Math.ceil(Math.sqrt(sorted.length));
       const newPositions = sorted.map((task, i) => ({
         id: task.id,
-        x: 100 + (i % cols) * 200,
-        y: 80 + Math.floor(i / cols) * 120,
+        x: task.roadmap_x ?? (100 + (i % cols) * 200),
+        y: task.roadmap_y ?? (80 + Math.floor(i / cols) * 120),
       }));
       setPositions(newPositions);
     });
@@ -76,9 +74,15 @@ export function RoadmapGraph() {
     ));
   }, [dragging, dragOffset]);
 
-  const handleMouseUp = () => {
+  const handleMouseUp = useCallback(() => {
+    if (dragging) {
+      const pos = positions.find(p => p.id === dragging);
+      if (pos) {
+        updateTask(dragging, { roadmap_x: pos.x, roadmap_y: pos.y });
+      }
+    }
     setDragging(null);
-  };
+  }, [dragging, positions]);
 
   const handleSvgClick = (e: React.MouseEvent) => {
     if (e.target === svgRef.current) {
@@ -92,7 +96,6 @@ export function RoadmapGraph() {
     return parts[parts.length - 1];
   };
 
-  // Sort tasks chronologically for drawing connections
   const sortedTasks = [...tasks].sort((a, b) =>
     new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
   );
@@ -112,7 +115,6 @@ export function RoadmapGraph() {
         onMouseLeave={handleMouseUp}
         onClick={handleSvgClick}
       >
-        {/* Connection lines between chronological nodes */}
         {sortedTasks.map((task, i) => {
           if (i === 0) return null;
           const prevTask = sortedTasks[i - 1];
@@ -132,7 +134,6 @@ export function RoadmapGraph() {
           );
         })}
 
-        {/* Task nodes */}
         {tasks.map(task => {
           const pos = getPosition(task.id);
           const isSelected = selectedId === task.id;
@@ -146,7 +147,6 @@ export function RoadmapGraph() {
               onMouseDown={(e) => handleMouseDown(e, task.id)}
               style={{ cursor: dragging === task.id ? 'grabbing' : 'grab' }}
             >
-              {/* Selection glow */}
               {isSelected && (
                 <rect
                   x="-85"
@@ -161,7 +161,6 @@ export function RoadmapGraph() {
                 />
               )}
 
-              {/* Node background */}
               <rect
                 x="-80"
                 y="-30"
@@ -173,33 +172,14 @@ export function RoadmapGraph() {
                 strokeWidth={isSelected ? 2 : 1}
               />
 
-              {/* Status indicator */}
-              <circle
-                cx="-65"
-                cy="0"
-                r="6"
-                fill={color}
-              />
+              <circle cx="-65" cy="0" r="6" fill={color} />
 
-              {/* Task title */}
-              <text
-                x="-50"
-                y="-5"
-                fill="#e8e8ed"
-                fontSize="12"
-                fontWeight="500"
-              >
+              <text x="-50" y="-5" fill="#e8e8ed" fontSize="12" fontWeight="500">
                 {task.title.length > 14 ? task.title.slice(0, 14) + '...' : task.title}
               </text>
 
-              {/* Repo badge */}
               {repoName && (
-                <text
-                  x="-50"
-                  y="15"
-                  fill={color}
-                  fontSize="10"
-                >
+                <text x="-50" y="15" fill={color} fontSize="10">
                   {repoName.length > 16 ? repoName.slice(0, 16) + '...' : repoName}
                 </text>
               )}

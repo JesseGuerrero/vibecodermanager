@@ -42,4 +42,7 @@ export interface KanbanTask {
   status: 'todo' | 'in-progress' | 'done';
   position: number;
   created_at: string;
+  repo_path?: string;
+  roadmap_x?: number;
+  roadmap_y?: number;
 }
