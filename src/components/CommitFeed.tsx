@@ -48,8 +48,8 @@ export function CommitFeed({ commits, loading }: CommitFeedProps) {
                 style={{ animationDelay: `${index * 0.05}s` }}
               >
                 <div className="commit-header">
-                  <span className="commit-hash">{commit.hash.slice(0, 7)}</span>
                   <span className="commit-repo-badge">{commit.repoName}</span>
+                  <span className="commit-hash">{commit.hash.slice(0, 7)}</span>
                 </div>
                 <div className="commit-message">{commit.message}</div>
                 <div className="commit-meta">
