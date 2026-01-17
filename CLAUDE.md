@@ -45,3 +45,18 @@ SUPABASE_ANON_KEY=your-supabase-anon-key
 - `server/src/supabase.ts` - Supabase client
 - `server/src/routes/` - API routes (repos, commits, claude)
 - `server/src/services/` - Git scanner and parser
+
+## API Endpoints
+
+- `GET /api/repos` - List all repositories
+- `POST /api/repos/scan` - Scan filesystem for git repos and commits
+- `GET /api/commits?repoId=&limit=50` - List commits (optionally filter by repo)
+- `GET /api/claude/device` - Get device CLAUDE.md content
+- `GET /api/claude/project/:repoId` - Get project CLAUDE.md content
+- `GET /api/claude/usage` - Get usage stats (placeholder)
+
+## Database Schema (Supabase)
+
+Tables: `repos`, `commits`
+- repos: id, path, name, claude_md_path, last_scanned
+- commits: id, repo_id, hash, author, email, date, message, repo_name, repo_path
