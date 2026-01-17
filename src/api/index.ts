@@ -1,4 +1,4 @@
-import type { Repo, Commit, ClaudeMd, UsageStats, ClaudeProcess } from '../types';
+import type { Repo, Commit, ClaudeMd, UsageStats, ClaudeProcess, KanbanTask } from '../types';
 
 const API_BASE = '/api';
 
@@ -54,4 +54,31 @@ export async function getUsage(): Promise<UsageStats> {
 export async function getProcesses(): Promise<ClaudeProcess[]> {
   const res = await fetch(`${API_BASE}/claude/processes`);
   return res.json();
+}
+
+export async function getTasks(): Promise<KanbanTask[]> {
+  const res = await fetch(`${API_BASE}/tasks`);
+  return res.json();
+}
+
+export async function createTask(title: string, status: KanbanTask['status'] = 'todo'): Promise<KanbanTask> {
+  const res = await fetch(`${API_BASE}/tasks`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title, status })
+  });
+  return res.json();
+}
+
+export async function updateTask(id: string, updates: Partial<Pick<KanbanTask, 'title' | 'status' | 'position'>>): Promise<KanbanTask> {
+  const res = await fetch(`${API_BASE}/tasks/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(updates)
+  });
+  return res.json();
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  await fetch(`${API_BASE}/tasks/${id}`, { method: 'DELETE' });
 }

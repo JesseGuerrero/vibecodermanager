@@ -35,3 +35,11 @@ export interface ClaudeProcess {
   cwd: string;
   projectDir: string;
 }
+
+export interface KanbanTask {
+  id: string;
+  title: string;
+  status: 'todo' | 'in-progress' | 'done';
+  position: number;
+  created_at: string;
+}

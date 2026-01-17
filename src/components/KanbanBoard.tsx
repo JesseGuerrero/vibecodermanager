@@ -1,10 +1,6 @@
-import { useState } from 'react';
-
-interface Task {
-  id: string;
-  title: string;
-  status: 'todo' | 'in-progress' | 'done';
-}
+import { useState, useEffect, useCallback } from 'react';
+import type { KanbanTask } from '../types';
+import { getTasks, createTask, updateTask, deleteTask } from '../api';
 
 const columns = [
   { id: 'todo', label: 'To Do' },
@@ -13,25 +9,78 @@ const columns = [
 ] as const;
 
 export function KanbanBoard() {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<KanbanTask[]>([]);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [draggedTask, setDraggedTask] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const addTask = () => {
+  const fetchTasks = useCallback(async () => {
+    try {
+      const data = await getTasks();
+      setTasks(data);
+    } catch (err) {
+      console.error('Failed to fetch tasks:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchTasks();
+  }, [fetchTasks]);
+
+  const addTask = async () => {
     if (!newTaskTitle.trim()) return;
-    setTasks([...tasks, { id: Date.now().toString(), title: newTaskTitle, status: 'todo' }]);
-    setNewTaskTitle('');
+    try {
+      const task = await createTask(newTaskTitle.trim());
+      setTasks([...tasks, task]);
+      setNewTaskTitle('');
+    } catch (err) {
+      console.error('Failed to create task:', err);
+    }
   };
 
   const handleDragStart = (taskId: string) => setDraggedTask(taskId);
 
-  const handleDrop = (status: Task['status']) => {
+  const handleDrop = async (status: KanbanTask['status']) => {
     if (!draggedTask) return;
+    const task = tasks.find(t => t.id === draggedTask);
+    if (!task || task.status === status) {
+      setDraggedTask(null);
+      return;
+    }
+
+    // Optimistic update
     setTasks(tasks.map(t => t.id === draggedTask ? { ...t, status } : t));
     setDraggedTask(null);
+
+    try {
+      await updateTask(draggedTask, { status });
+    } catch (err) {
+      console.error('Failed to update task:', err);
+      fetchTasks(); // Revert on error
+    }
   };
 
-  const deleteTask = (id: string) => setTasks(tasks.filter(t => t.id !== id));
+  const handleDelete = async (id: string) => {
+    // Optimistic update
+    setTasks(tasks.filter(t => t.id !== id));
+
+    try {
+      await deleteTask(id);
+    } catch (err) {
+      console.error('Failed to delete task:', err);
+      fetchTasks(); // Revert on error
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="empty-state">
+        <div className="empty-state-text">Loading tasks...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="kanban-board">
@@ -67,7 +116,7 @@ export function KanbanBoard() {
                   onDragStart={() => handleDragStart(task.id)}
                 >
                   <span>{task.title}</span>
-                  <button className="kanban-delete" onClick={() => deleteTask(task.id)}>x</button>
+                  <button className="kanban-delete" onClick={() => handleDelete(task.id)}>x</button>
                 </div>
               ))}
             </div>
