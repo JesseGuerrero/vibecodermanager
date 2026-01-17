@@ -2,7 +2,11 @@ import { Router } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { exec } from 'child_process';
+import { promisify } from 'util';
 import { supabase } from '../supabase';
+
+const execAsync = promisify(exec);
 
 const router = Router();
 
@@ -82,6 +86,62 @@ router.get('/usage', async (req, res) => {
     });
   } catch (err) {
     res.json(null);
+  }
+});
+
+interface ClaudeProcess {
+  pid: string;
+  name: string;
+  command: string;
+  cwd: string;
+}
+
+router.get('/processes', async (req, res) => {
+  try {
+    const platform = os.platform();
+    let processes: ClaudeProcess[] = [];
+
+    if (platform === 'win32') {
+      // Windows: use WMIC to get processes with command line
+      const { stdout } = await execAsync(
+        'wmic process where "commandline like \'%claude%\'" get ProcessId,Name,CommandLine /format:csv',
+        { maxBuffer: 10 * 1024 * 1024 }
+      );
+      const lines = stdout.trim().split('\n').filter(l => l.trim() && !l.startsWith('Node'));
+      for (const line of lines.slice(1)) {
+        const parts = line.split(',');
+        if (parts.length >= 4) {
+          const cmd = parts.slice(1, -2).join(',');
+          if (cmd.toLowerCase().includes('claude') && !cmd.includes('vibecodermanager')) {
+            processes.push({
+              pid: parts[parts.length - 1].trim(),
+              name: parts[parts.length - 2].trim(),
+              command: cmd.trim(),
+              cwd: ''
+            });
+          }
+        }
+      }
+    } else {
+      // Unix: use ps
+      const { stdout } = await execAsync('ps aux | grep -i claude | grep -v grep');
+      const lines = stdout.trim().split('\n').filter(l => l.trim());
+      for (const line of lines) {
+        const parts = line.split(/\s+/);
+        if (parts.length >= 11) {
+          processes.push({
+            pid: parts[1],
+            name: parts[10],
+            command: parts.slice(10).join(' '),
+            cwd: ''
+          });
+        }
+      }
+    }
+
+    res.json(processes);
+  } catch (err) {
+    res.json([]);
   }
 });
 

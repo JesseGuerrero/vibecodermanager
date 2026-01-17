@@ -27,3 +27,10 @@ export interface UsageStats {
   session: { used: number; limit: number; percentage: number };
   weekly: { used: number; limit: number; percentage: number };
 }
+
+export interface ClaudeProcess {
+  pid: string;
+  name: string;
+  command: string;
+  cwd: string;
+}

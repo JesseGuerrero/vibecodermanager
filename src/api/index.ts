@@ -1,4 +1,4 @@
-import type { Repo, Commit, ClaudeMd, UsageStats } from '../types';
+import type { Repo, Commit, ClaudeMd, UsageStats, ClaudeProcess } from '../types';
 
 const API_BASE = '/api';
 
@@ -48,5 +48,10 @@ export async function getProjectClaudeMd(repoId: string): Promise<ClaudeMd> {
 
 export async function getUsage(): Promise<UsageStats> {
   const res = await fetch(`${API_BASE}/claude/usage`);
+  return res.json();
+}
+
+export async function getProcesses(): Promise<ClaudeProcess[]> {
+  const res = await fetch(`${API_BASE}/claude/processes`);
   return res.json();
 }
