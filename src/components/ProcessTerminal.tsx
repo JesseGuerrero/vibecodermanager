@@ -14,7 +14,8 @@ function TerminalView({ process }: { process: ClaudeProcess }) {
   const eventSourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
-    const eventSource = new EventSource(`/api/claude/processes/${process.pid}/stream`);
+    const url = `/api/claude/processes/${process.pid}/stream?projectDir=${encodeURIComponent(process.projectDir || '')}`;
+    const eventSource = new EventSource(url);
     eventSourceRef.current = eventSource;
 
     eventSource.onopen = () => setConnected(true);
@@ -23,7 +24,11 @@ function TerminalView({ process }: { process: ClaudeProcess }) {
     eventSource.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        if (data.type === 'log' && data.text) {
+        if (data.type === 'connected') {
+          setConnected(true);
+        } else if (data.type === 'newSession') {
+          setLogs([{ text: '--- New Session ---', timestamp: new Date().toISOString() }]);
+        } else if (data.type === 'log' && data.text) {
           setLogs(prev => [...prev.slice(-200), { text: data.text, timestamp: data.timestamp }]);
         }
       } catch {}
@@ -32,7 +37,7 @@ function TerminalView({ process }: { process: ClaudeProcess }) {
     return () => {
       eventSource.close();
     };
-  }, [process.pid]);
+  }, [process.pid, process.projectDir]);
 
   useEffect(() => {
     if (terminalRef.current) {
@@ -40,7 +45,11 @@ function TerminalView({ process }: { process: ClaudeProcess }) {
     }
   }, [logs]);
 
-  const projectName = process.cwd ? process.cwd.split(/[/\\]/).pop() : `PID ${process.pid}`;
+  const projectName = process.cwd
+    ? process.cwd.split(/[/\\]/).filter(Boolean).pop() || `PID ${process.pid}`
+    : process.projectDir
+      ? process.projectDir.split('-').pop() || `PID ${process.pid}`
+      : `PID ${process.pid}`;
 
   return (
     <div className="terminal-view">

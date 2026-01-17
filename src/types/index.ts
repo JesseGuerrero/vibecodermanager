@@ -33,4 +33,5 @@ export interface ClaudeProcess {
   name: string;
   command: string;
   cwd: string;
+  projectDir: string;
 }
