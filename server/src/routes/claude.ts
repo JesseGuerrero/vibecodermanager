@@ -108,7 +108,7 @@ function findActiveSessions(): ClaudeSession[] {
 
   const sessions: ClaudeSession[] = [];
   const now = Date.now();
-  const fiveMinutesAgo = now - 5 * 60 * 1000;
+  const oneHourAgo = now - 60 * 60 * 1000;
 
   const projectDirs = fs.readdirSync(projectsPath)
     .map(name => ({ name, fullPath: path.join(projectsPath, name) }))
@@ -123,7 +123,7 @@ function findActiveSessions(): ClaudeSession[] {
           const stat = fs.statSync(filePath);
           return { name: f, path: filePath, mtime: stat.mtime };
         })
-        .filter(f => f.mtime.getTime() > fiveMinutesAgo)
+        .filter(f => f.mtime.getTime() > oneHourAgo)
         .sort((a, b) => b.mtime.getTime() - a.mtime.getTime());
 
       if (files.length > 0) {
@@ -143,6 +143,27 @@ function findActiveSessions(): ClaudeSession[] {
   return sessions.sort((a, b) => new Date(b.lastActive).getTime() - new Date(a.lastActive).getTime());
 }
 
+// Convert project dir name back to actual path by finding existing path
+function projectDirToPath(projectDir: string): string {
+  // Replace C-- with C:/ (drive letter pattern)
+  const withDrive = projectDir.replace(/^([A-Z])--/, '$1:/');
+  const segments = withDrive.split('-');
+
+  // Try to reconstruct the path by checking what exists
+  let currentPath = segments[0]; // Start with drive like "C:/"
+  for (let i = 1; i < segments.length; i++) {
+    const withSlash = currentPath + '/' + segments[i];
+    const withHyphen = currentPath + '-' + segments[i];
+    // Prefer hyphenated folder names if they exist, otherwise use slash
+    if (fs.existsSync(withHyphen)) {
+      currentPath = withHyphen;
+    } else {
+      currentPath = withSlash;
+    }
+  }
+  return currentPath;
+}
+
 router.get('/processes', async (req, res) => {
   try {
     const sessions = findActiveSessions();
@@ -151,7 +172,7 @@ router.get('/processes', async (req, res) => {
       pid: s.id,
       name: 'claude-code',
       command: s.logFile,
-      cwd: s.projectDir.replace(/^C-/, 'C:').replace(/-/g, '/'),
+      cwd: projectDirToPath(s.projectDir),
       projectDir: s.projectDir
     }));
     res.json(processes);
@@ -169,7 +190,16 @@ router.get('/processes/:sessionId/stream', async (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
   res.flushHeaders();
+
+  // Helper to send SSE with explicit flush
+  const sendSSE = (data: object) => {
+    res.write(`data: ${JSON.stringify(data)}\n\n`);
+    if (typeof (res as any).flush === 'function') {
+      (res as any).flush();
+    }
+  };
 
   // Build the log file path directly
   const logFile = projectDir
@@ -189,14 +219,19 @@ router.get('/processes/:sessionId/stream', async (req, res) => {
         const entry = JSON.parse(line);
         const text = formatLogEntry(entry);
         if (text) {
-          res.write(`data: ${JSON.stringify({ type: 'log', text, timestamp: entry.timestamp })}\n\n`);
+          sendSSE({ type: 'log', text, timestamp: entry.timestamp });
         }
       } catch {}
     }
   }
 
   // Send connection confirmation
-  res.write(`data: ${JSON.stringify({ type: 'connected', sessionId })}\n\n`);
+  sendSSE({ type: 'connected', sessionId });
+
+  // Send heartbeat every 15s to keep connection alive
+  const heartbeat = setInterval(() => {
+    res.write(`:heartbeat\n\n`);
+  }, 15000);
 
   // Watch for new content
   const interval = setInterval(() => {
@@ -217,7 +252,7 @@ router.get('/processes/:sessionId/stream', async (req, res) => {
               const entry = JSON.parse(line);
               const text = formatLogEntry(entry);
               if (text) {
-                res.write(`data: ${JSON.stringify({ type: 'log', text, timestamp: entry.timestamp })}\n\n`);
+                sendSSE({ type: 'log', text, timestamp: entry.timestamp });
               }
             } catch {}
           }
@@ -228,6 +263,7 @@ router.get('/processes/:sessionId/stream', async (req, res) => {
 
   req.on('close', () => {
     clearInterval(interval);
+    clearInterval(heartbeat);
   });
 });
 

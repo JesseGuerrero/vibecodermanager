@@ -74,6 +74,21 @@ export function KanbanBoard() {
     }
   };
 
+  const handleRepoDrop = async (taskId: string, e: React.DragEvent) => {
+    const repoPath = e.dataTransfer.getData('repo-path');
+    if (!repoPath) return;
+
+    // Optimistic update
+    setTasks(tasks.map(t => t.id === taskId ? { ...t, repo_path: repoPath } : t));
+
+    try {
+      await updateTask(taskId, { repo_path: repoPath });
+    } catch (err) {
+      console.error('Failed to link repo to task:', err);
+      fetchTasks();
+    }
+  };
+
   if (loading) {
     return (
       <div className="empty-state">
@@ -111,11 +126,20 @@ export function KanbanBoard() {
               {tasks.filter(t => t.status === col.id).map(task => (
                 <div
                   key={task.id}
-                  className="kanban-card"
+                  className={`kanban-card ${task.repo_path ? 'has-repo' : ''}`}
                   draggable
                   onDragStart={() => handleDragStart(task.id)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => { e.stopPropagation(); handleRepoDrop(task.id, e); }}
                 >
-                  <span>{task.title}</span>
+                  <div className="kanban-card-content">
+                    <span>{task.title}</span>
+                    {task.repo_path && (
+                      <span className="kanban-repo-badge" title={task.repo_path}>
+                        {task.repo_path.split(/[\\/]/).pop()}
+                      </span>
+                    )}
+                  </div>
                   <button className="kanban-delete" onClick={() => handleDelete(task.id)}>x</button>
                 </div>
               ))}

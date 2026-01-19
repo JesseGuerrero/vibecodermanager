@@ -31,6 +31,11 @@ export function RepoList({ repos, selectedRepoId, onSelectRepo, onScan, scanning
               key={repo._id}
               className={`repo-item ${selectedRepoId === repo._id ? 'active' : ''}`}
               onClick={() => onSelectRepo(repo._id)}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('repo-path', repo.path);
+                e.dataTransfer.setData('repo-name', repo.name);
+              }}
             >
               <div className="repo-icon">{repo.name[0].toUpperCase()}</div>
               {repo.name}
